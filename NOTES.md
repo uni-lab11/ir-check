@@ -15,3 +15,4 @@
 - 新しい版のお知らせ・保存の失敗・画面のエラーを下に固定のお知らせで出す(window.irNotice、.app-notice。HAITO の NOTES の「弱点の手当て」と同じ仕組み)。
 - HAITO の内蔵データは index.html から data.js に分かれた。check_data.py・edinet_fin.py は read_haito() で、--haito に index.html を渡されても隣の data.js を一緒に読む(ワークフローはそのまま)。
 - GitHub のユーザー名を uni-lab11 に変えた(2026-12)。公開URLは https://uni-lab11.github.io/ir-check/。og・SHARE_URL・ワークフローの相手リポジトリ(uni-lab11/haito-dashboard)を新しい名前に。
+- 変更はまず `staging` ブランチへ(試し用サイト https://uni-lab11-test.github.io/ir-check/ に10分ほどで出る)。本番の main へは「本番に反映して」と言われてから。詳しくは HAITO の NOTES の「作業のやり方」の3。
