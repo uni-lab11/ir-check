@@ -326,6 +326,8 @@
   .tag.p-cand .st-off { opacity: .3; }
   .tag.p-track { background: var(--good-soft); color: var(--good); }
   .tag.perk { background: var(--field); color: var(--text-2); }
+  .tag.star-ok { background: var(--good-soft); color: var(--good); font-weight: 700; }
+  .tag.star-ng { background: var(--field); color: var(--text-2); }
   .cand-box { flex-basis: 100%; display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--field); font-size: 12.5px; color: var(--text-2); }
   .cand-odds { flex-basis: 100%; font-size: 11.5px; color: var(--text-2); }
   .cand-odds b { color: var(--text); }
@@ -555,6 +557,7 @@
         <option value="up">連続増配が長い順</option>
         <option value="po">配当性向が低い順</option>
         <option value="growth">増配率(5年)が高い順</option>
+        <option value="stars">重要項目(★)がすべて基準内を先に</option>
       </select></label>
     </div>
     <p class="count" id="count">読み込んでいます…</p>
@@ -2368,6 +2371,25 @@
       return r ? dropIrregular(code, r, res[1]) : r;
     });
   }
+  // 「探す」の一覧で、重要項目(★)が基準内かを並べ替えに使う。チェックと同じ判定(有報の値だけ。会社予想・株価・手で変えた値は入れない)
+  function starsOfRec(rec) {
+    var ev = scoreRecord(rec), sec = rec.sec || "", pol = rec.pol && rec.pol.length ? rec.pol.join("・") : "";
+    var out = { pass: 0, total: 0, filled: 0 };
+    ITEMS.forEach(function (item) {
+      if (!item.star) return;
+      var e = ev[item.key], v = e && e.value != null ? String(e.value) : "";
+      var sn = sectorNote(sec, item.key);
+      if (sn && sn.kind === "skip" && v === "") return;   // 判定しない項目(金融の営業利益率など)は数えない
+      var lv = item.field.judge(v, sec, pol).level;
+      out.total++;
+      if (lv !== NONE) out.filled++;
+      if (lv === GOOD || lv === OK) out.pass++;
+    });
+    return out;
+  }
+  window.irStarsOf = function (code) {
+    return loadRecord(code).then(function (rec) { return rec ? starsOfRec(rec) : null; });
+  };
   // 有報の5期分の1株配当(div)は、期の途中の株式分割などで古い期を外して短いことがある(東テク: 2期だけ)。
   // 長期の記録(dl。分割で割り戻し済み)の直近が div と同じなら、1株利益と同じ期数だけ dl から埋める(配当性向のグラフ・判定に使う)
   function fillDivFromLong(rec) {
@@ -3084,6 +3106,11 @@
     if (key === "total") out.sort(function (a, b) { var x = totalOf(a), y = totalOf(b); return (y == null ? -1 : y) - (x == null ? -1 : x) || a.c.localeCompare(b.c); });
     if (key === "up") out.sort(function (a, b) { return b.up - a.up || a.c.localeCompare(b.c); });
     if (key === "po") out.sort(function (a, b) { return (a.po == null ? 999 : a.po) - (b.po == null ? 999 : b.po); });
+    // 重要項目(★)がすべて◎○の会社を先に。その後は◎○の数が多い順。判定できない会社は後ろ
+    if (key === "stars") out.sort(function (a, b) {
+      function k(r) { var x = starMap[r.c]; return !x || !x.total ? -1 : x.pass === x.total ? 100 : x.pass; }
+      return k(b) - k(a) || a.c.localeCompare(b.c);
+    });
     // 5年分そろう会社を先に、4年で代用した会社はその後に並べる
     if (key === "growth") out.sort(function (a, b) {
       return ((a.g5y ? 1 : 0) - (b.g5y ? 1 : 0)) || byDesc(growthL)(a, b);
@@ -3159,6 +3186,8 @@
     tags = savedTag(r.c) + tags;
     if (r.po != null && r.po < 30) tags += '<span class="tag room">配当性向30%未満・増配余力</span>';
     if (perkMap[r.c]) tags += '<span class="tag perk">優待あり</span>';
+    var sm = starMap[r.c];
+    if (sm && sm.total) tags += '<span class="tag ' + (sm.pass === sm.total ? "star-ok" : "star-ng") + '">重要項目(★) ' + sm.pass + '/' + sm.total + (sm.pass === sm.total ? " 基準内" : "") + '</span>';
     li.innerHTML =
       '<div class="co-head"><span class="co-name"><span class="co-code">' + esc(r.c) + '</span>' + esc(r.n.normalize("NFKC")) + '</span>' +
       '<span class="co-sec">' + esc(r.s || "業種不明") + '</span></div>' +
@@ -3183,7 +3212,20 @@
   }
 
   var checkedAll = 0, perkMap = {};
+  // 重要項目(★)の判定。並べ方で選んだときに、全社の有報のデータ(fin/*.json)を読んで出す
+  var starMap = {}, starReq = null, starDone = false;
+  function loadStars() {
+    if (!starReq) starReq = Promise.all(rows.map(function (r) {
+      return window.irStarsOf ? window.irStarsOf(r.c).then(function (x) { starMap[r.c] = x; }, function () {}) : null;
+    })).then(function () { starDone = true; });
+    return starReq;
+  }
   function render() {
+    if ($("sort").value === "stars" && !starDone) {
+      $("count").textContent = "重要項目(★)を判定しています…";
+      loadStars().then(render);
+      return;
+    }
     var list = filtered();
     // 全体の社数は、宣言済みと予備軍を分けて数える
     var all = rows.filter(function (r) { return pol === "cand" ? !r.p.length && !!r.k : pol === "track" ? !!r.t : pol ? r.p.indexOf(pol) !== -1 : true; }).length;
@@ -3197,7 +3239,9 @@
       (checkedAll ? '<br><small>有報を読んだ上場会社 ' + checkedAll.toLocaleString("ja-JP") + '社のうち、宣言済み・予備軍・実績に当てはまる ' + rows.length.toLocaleString("ja-JP") + '社だけを載せています</small>' : "") +
       (pol === "cand" ? '<br><small>★★ ' + list.filter(function (r) { return r.st === 2; }).length + '社 ・ ★ ' +
         list.filter(function (r) { return r.st === 1; }).length + '社 ・ うち実績あり ' + list.filter(function (r) { return r.tr; }).length + '社</small>'
-        : pol === "track" ? '<br><small>予備軍のサインもある会社(' + rows.filter(function (r) { return r.tr; }).length + '社)は「予備軍」に「実績あり」の印で出ます</small>' : "");
+        : pol === "track" ? '<br><small>予備軍のサインもある会社(' + rows.filter(function (r) { return r.tr; }).length + '社)は「予備軍」に「実績あり」の印で出ます</small>' : "") +
+      ($("sort").value === "stars" ? '<br><small>重要項目(★)がすべて基準内(◎○) ' + list.filter(function (r) { var x = starMap[r.c]; return x && x.total && x.pass === x.total; }).length.toLocaleString("ja-JP") +
+        '社。有報の値だけで判定(会社予想・手で変えた値は入れていません)</small>' : "");
     var ul = $("list");
     ul.innerHTML = "";
     if (!list.length) { ul.innerHTML = '<li class="empty">条件に合う会社はありません。</li>'; }

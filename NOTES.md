@@ -16,3 +16,4 @@
 - HAITO の内蔵データは index.html から data.js に分かれた。check_data.py・edinet_fin.py は read_haito() で、--haito に index.html を渡されても隣の data.js を一緒に読む(ワークフローはそのまま)。
 - GitHub のユーザー名を uni-lab11 に変えた(2026-12)。公開URLは https://uni-lab11.github.io/ir-check/。og・SHARE_URL・ワークフローの相手リポジトリ(uni-lab11/haito-dashboard)を新しい名前に。
 - 変更はまず `staging` ブランチへ(試し用サイト https://uni-lab11-test.github.io/ir-check/ に、staging-notify.yml の合図で1〜2分で出る)。本番の main へは「本番に反映して」と言われてから。詳しくは HAITO の NOTES の「作業のやり方」の3。
+- 「探す」の並べ方に「重要項目(★)がすべて基準内を先に」: 選んだときに全社の fin/*.json を読み、チェックと同じ判定(starsOfRec: scoreRecord → 各★項目の field.judge。業種で判定しない項目は数えない。有報の値だけで、会社予想・株価・手で変えた値は入れない)で◎○の数を出す(window.irStarsOf)。すべて◎○の会社を先に、その後は◎○の多い順。各行に「重要項目(★) 4/4 基準内」の印、上に「すべて基準内 ○社」。8銘柄でチェック画面の「重要項目 ○/○」と一致を確認。
